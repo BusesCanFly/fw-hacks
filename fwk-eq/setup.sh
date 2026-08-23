@@ -111,7 +111,7 @@ After=pipewire.service
 
 [Service]
 ExecStart=%h/.local/bin/ee-volume-sync
-Restart=on-failure
+Restart=always
 RestartSec=3
 
 [Install]

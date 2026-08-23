@@ -1,67 +1,56 @@
 #!/usr/bin/env bash
 # Syncs EasyEffects sink volume/mute to the hardware sink.
-# Discovers sinks dynamically so it survives reboots and hardware changes.
+#
+# The EE sink is a virtual node: EasyEffects ignores its volume, so the OS
+# volume keys (which act on the default sink) do nothing audible. This mirrors
+# every EE volume/mute change onto whichever real sink is present.
+#
+# Sinks are looked up by name on every event, so an EasyEffects restart (which
+# gives the virtual sink a brand-new node id) is handled without state.
 
 EE_SINK="easyeffects_sink"
 
 find_hw_sink() {
-    # The hardware sink is any non-easyeffects RUNNING or IDLE sink
-    pactl list sinks short 2>/dev/null \
-        | grep -v easyeffects \
-        | awk '{print $2}' \
-        | head -1
+    pactl list sinks short 2>/dev/null | grep -v easyeffects | awk '{print $2}' | head -1
+}
+get_vol()  { pactl get-sink-volume "$1" 2>/dev/null | grep -oP '\d+%' | head -1; }
+get_mute() { pactl get-sink-mute   "$1" 2>/dev/null | awk '{print $2}'; }
+
+last_vol=""
+last_mute=""
+
+sync_once() {
+    local hw vol mute
+    hw=$(find_hw_sink)          || return 0
+    [[ -n "$hw" ]]              || return 0
+    vol=$(get_vol "$EE_SINK")
+    [[ -n "$vol" ]]             || return 0   # EE sink gone; nothing to mirror yet
+    mute=$(get_mute "$EE_SINK")
+    [[ -n "$mute" ]]            || return 0
+
+    if [[ "$vol" != "$last_vol" ]]; then
+        pactl set-sink-volume "$hw" "$vol" && last_vol="$vol"
+    fi
+    if [[ "$mute" != "$last_mute" ]]; then
+        if [[ "$mute" == "yes" ]]; then
+            pactl set-sink-mute "$hw" 1
+        else
+            pactl set-sink-mute "$hw" 0
+        fi
+        last_mute="$mute"
+    fi
 }
 
-wait_for_sinks() {
-    while true; do
-        if pactl list sinks short 2>/dev/null | grep -q "$EE_SINK"; then
-            HW_SINK=$(find_hw_sink)
-            if [[ -n "$HW_SINK" ]]; then
-                return
-            fi
-        fi
-        sleep 2
-    done
-}
+# Process substitution, not a pipe: the read loop must run in THIS shell.
+# With `pactl subscribe | while read`, the loop is a subshell -- leaving it
+# leaves pactl blocked on a pipe nobody reads, the pipeline never returns,
+# and the service silently stops syncing until restarted.
+while read -r line; do
+    # "on sink #" excludes 'change' on sink-input, which fires constantly.
+    [[ "$line" == *"'change' on sink #"* ]] || continue
+    sync_once
+done < <(pactl subscribe 2>/dev/null)
 
-get_vol() { pactl get-sink-volume "$1" 2>/dev/null | grep -oP '\d+%' | head -1; }
-get_mute() { pactl get-sink-mute "$1" 2>/dev/null | awk '{print $2}'; }
-
-while true; do
-    wait_for_sinks
-
-    last_vol=""
-    last_mute=""
-
-    pactl subscribe 2>/dev/null | while read -r line; do
-        [[ "$line" == *"'change' on sink"* ]] || continue
-
-        # Re-check hw sink is still valid
-        if ! pactl list sinks short 2>/dev/null | grep -q "$HW_SINK"; then
-            break
-        fi
-
-        vol=$(get_vol "$EE_SINK")
-        mute=$(get_mute "$EE_SINK")
-
-        [[ -z "$vol" ]] && break  # EE sink gone, re-discover
-
-        if [[ "$vol" != "$last_vol" ]]; then
-            pactl set-sink-volume "$HW_SINK" "$vol"
-            last_vol="$vol"
-        fi
-
-        if [[ "$mute" != "$last_mute" ]]; then
-            if [[ "$mute" == "yes" ]]; then
-                pactl set-sink-mute "$HW_SINK" 1
-            else
-                pactl set-sink-mute "$HW_SINK" 0
-            fi
-            last_mute="$mute"
-        fi
-    done
-
-    # If we get here, something broke (PipeWire restart, EE restart, etc.)
-    # Loop back and re-discover sinks
-    sleep 2
-done
+# subscribe ended: PipeWire restarted or was not up yet. Exit non-zero so
+# systemd restarts us (Restart=always, RestartSec=3).
+exit 1
