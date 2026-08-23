@@ -62,6 +62,12 @@ cat > "$PRESET_DIR/$PRESET_NAME.json" << 'PRESET'
 }
 PRESET
 
+echo "==> Granting background permission..."
+# Without this the flatpak portal denies "Run in Background" and EasyEffects
+# refuses to enable its own autostart. The .desktop file below still works,
+# but the GUI nags on every launch until this is set.
+flatpak permission-set background background com.github.wwmm.easyeffects yes 2>/dev/null || true
+
 echo "==> Creating autostart entry..."
 mkdir -p "$AUTOSTART_DIR"
 cat > "$AUTOSTART_DIR/com.github.wwmm.easyeffects.desktop" << DESKTOP
@@ -82,9 +88,10 @@ sleep 4
 flatpak run com.github.wwmm.easyeffects -l "$PRESET_NAME"
 
 echo "==> Routing audio through EasyEffects..."
-EE_SINK=$(pw-cli ls Node 2>/dev/null | grep -B2 'node.name = "easyeffects_sink"' | head -1 | awk '{print $2}' | tr -d ',')
-if [ -n "$EE_SINK" ]; then
-    wpctl set-default "$EE_SINK"
+# pw-cli prints "id <N>," then an indented property block; walk it with awk so we
+# grab the node id, not whichever property line happens to sit 2 lines above.
+EE_SINK=$(pw-cli ls Node 2>/dev/null | awk '/^[[:space:]]*id [0-9]+,/{id=$2; sub(",","",id)} /node\.name = "easyeffects_sink"/{print id; exit}')
+if [ -n "$EE_SINK" ] && wpctl set-default "$EE_SINK"; then
     echo "    Default sink set to Easy Effects (node $EE_SINK)"
 else
     echo "    WARNING: Could not find Easy Effects sink. Open EasyEffects and set it as default output manually."

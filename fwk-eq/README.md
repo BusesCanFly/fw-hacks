@@ -63,7 +63,9 @@ Open EasyEffects > hamburger menu (top-right) > Preferences > disable the tray i
 Audio is bypassing EasyEffects. Check that `*` is on "Easy Effects Sink" in `wpctl status`. If not:
 
 ```bash
-EE_SINK=$(pw-cli ls Node 2>/dev/null | grep -B2 'node.name = "easyeffects_sink"' | head -1 | awk '{print $2}' | tr -d ',')
+# pw-cli prints "id <N>," then an indented property block; walk it with awk so we
+# grab the node id, not whichever property line happens to sit 2 lines above.
+EE_SINK=$(pw-cli ls Node 2>/dev/null | awk '/^[[:space:]]*id [0-9]+,/{id=$2; sub(",","",id)} /node\.name = "easyeffects_sink"/{print id; exit}')
 wpctl set-default "$EE_SINK"
 ```
 
