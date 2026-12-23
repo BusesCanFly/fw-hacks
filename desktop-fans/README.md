@@ -10,7 +10,7 @@ The firmware's fan curve follows the processor only, so the fan can stay off whi
 | SSD at 53 C | 45% |
 | SSD at 58 C | 70% |
 | SSD at 65 C | 100% |
-| Processor at 75 C while the script has the fan | 100% |
+| Processor at 75 C while the script has the fan | 100%, until it is down to 70 C |
 | SSD under 50 C for a minute, or service stopped | Back to the firmware |
 
 Measured on one machine, same heavy SSD read load: 80 C and throttling without it, 60-65 C for 15 minutes with it.
@@ -38,9 +38,6 @@ journalctl -u ssd-fan -f   # one line per fan change
 ```
 
 ## Troubleshooting
-
-**Fan jumps between 45% and 100%:**
-Known. The processor is around 75 C and that threshold has no slack.
 
 **Undo everything:**
 
