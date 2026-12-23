@@ -1,0 +1,10 @@
+[Unit]
+Description=Raise the fan when the SSD is warm (the firmware fan curve ignores the SSD)
+After=multi-user.target
+[Service]
+ExecStart=/usr/local/sbin/ssd-fan
+ExecStopPost=/usr/bin/framework_tool --autofanctrl
+Restart=always
+RestartSec=10
+[Install]
+WantedBy=multi-user.target

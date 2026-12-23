@@ -7,5 +7,6 @@ Setup scripts for the Framework Laptop 13 on Linux.
 |-----------|--------------|
 | [fwk-eq](fwk-eq/) | Speaker EQ via EasyEffects, using Kieran Levin's measured frequency response corrections |
 | [fingerprint-sudo](fingerprint-sudo/) | Enrol the Goodix fingerprint sensor and use it to authenticate `sudo` |
+| [desktop-fans](desktop-fans/) | Raise the Framework Desktop's fan by SSD temperature |
 
 Each directory has its own README and runs standalone.

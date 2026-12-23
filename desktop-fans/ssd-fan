@@ -1,0 +1,20 @@
+#!/bin/bash
+# ssd-fan: raise the fan when the SSD is warm. The firmware's own fan curve follows the processor and leaves the fan
+# off while the SSD alone is hot. Runs as root. Below 50 C the firmware is in charge. Manual duty never drops below 45%,
+# and goes to 100% if the processor passes 75 C, so the processor is never cooled less than it needs.
+set -u
+tool=/usr/bin/framework_tool; cur=auto; cool=0
+ssd(){ cat /sys/class/nvme/nvme*/hwmon*/temp1_input | sort -n | tail -1; }
+cpu(){ for h in /sys/class/hwmon/hwmon*; do [ "$(cat $h/name)" = k10temp ] && cat $h/temp1_input; done | head -1; }
+set_to(){ [ "$1" = "$cur" ] && return; if [ "$1" = auto ]; then $tool --autofanctrl; else $tool --fansetduty "$1"; fi >/dev/null 2>&1 || { echo "fan command failed"; exit 1; }; echo "ssd ${s}C cpu ${c}C: fan $cur -> $1"; cur=$1; }
+trap '$tool --autofanctrl >/dev/null 2>&1; exit 0' TERM INT
+while :; do
+  s=$(( $(ssd)/1000 )); c=$(( $(cpu)/1000 ))
+  if   [ $s -ge 65 ]; then want=100; elif [ $s -ge 58 ]; then want=70; elif [ $s -ge 53 ]; then want=45; else want=keep; fi
+  case "$cur:$want" in 100:70) [ $s -ge 61 ] && want=100;; 70:45) [ $s -ge 55 ] && want=70;; esac   # 3-4 C of slack before slowing down
+  if [ $s -lt 50 ]; then cool=$((cool+1)); else cool=0; fi          # back to the firmware after 60 s below 50 C
+  [ $cool -ge 12 ] && want=auto
+  if [ "$want" = keep ]; then want=$cur; [ "$cur" != auto ] && want=45; fi
+  [ "$want" != auto ] && [ $c -ge 75 ] && want=100
+  set_to "$want"; sleep 5 & wait $!
+done
