@@ -1,7 +1,7 @@
 ⚠️🚨 This is entirely vibe code slop, but it was useful so I wanted to share 🥀 🚨⚠️
 # fw-hacks
 
-Setup scripts for the Framework Laptop 13 on Linux.
+Setup scripts for the Framework Laptop 13 and Desktop on Linux.
 
 | Directory | What it does |
 |-----------|--------------|
